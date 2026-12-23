@@ -1,0 +1,47 @@
+name: Scenarii
+on:
+  push:
+    branches: [main, restore/scenarii]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MYSQL_USER: root
+      MYSQL_PASSWORD: root
+      MYSQL_DATABASE: scenarii_test
+      MEDIA_DIR: /tmp/scenarii-media
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Test MySQL schema twice
+        run: |
+          sudo systemctl start mysql
+          export MYSQL_PWD="$MYSQL_PASSWORD"
+          mysql -h127.0.0.1 -uroot -e 'CREATE DATABASE scenarii_test CHARACTER SET utf8mb4'
+          for i in 1 2; do mysql -h127.0.0.1 -uroot scenarii_test < deploy/schema.sql; done
+      - name: Check reader and editor with temporary MySQL
+        working-directory: api
+        run: |
+          npm ci --omit=dev --ignore-scripts --no-audit
+          export TEST_PASSWORD=$(openssl rand -hex 24)
+          printf '%s' "$TEST_PASSWORD" | node owner.js
+          node index.js &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8801/api/health
+          node test.mjs
+      - name: Build React client
+        working-directory: client
+        run: |
+          npm ci --legacy-peer-deps --ignore-scripts --no-audit
+          CI=false GENERATE_SOURCEMAP=false npm run build
+          test -s build/index.html
+          ! grep -rF 'localhost:8801' build/static/js

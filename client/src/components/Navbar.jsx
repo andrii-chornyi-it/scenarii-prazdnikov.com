@@ -9,14 +9,14 @@ const Navbar = () => {
         <div className='navbar'>
             <div className='navContainer'>
                 <div className='logo'>
-                    <Link to='/'>Scenarii prazdnikov</Link>
+                    <Link to='/'>Сценарии праздников</Link>
                 </div>
                 <div className='links'>
                     <Link className='link' to='/?cat=childholid'>
                         <h6>Детские праздники</h6>
                     </Link>
                     <Link className='link' to='/?cat=newyearholid'>
-                        <h6>Новый Год</h6>
+                        <h6>Новый год</h6>
                     </Link>
                     <Link className='link' to='/?cat=profholid'>
                         <h6>Профессиональные праздники</h6>
@@ -27,16 +27,16 @@ const Navbar = () => {
                     <Link className='link' to='/?cat=publholid'>
                         <h6>Государственные праздники</h6>
                     </Link>
-                    {currentUser?.img && <img src={`${process.env.REACT_APP_STATIC_URL}avatars/${currentUser?.img}`} alt='user' />}
+                    {currentUser?.img && <img src={`/avatars/${currentUser?.img}`} alt='user' />}
                     <Link className='link' to='/avatarchange'>
                         <span>{currentUser?.username}</span>
                     </Link>
 
                     {currentUser ? (
-                        <span onClick={() => logout()}>Logout</span>
+                        <span onClick={() => logout()}>Выйти</span>
                     ) : (
                         <Link className='link' to='/login'>
-                            <span>Login</span>
+                            <span>Вход</span>
                         </Link>
                     )}
                     {currentUser && (

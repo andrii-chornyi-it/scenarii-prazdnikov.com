@@ -1,21 +1,14 @@
-import mysql from 'mysql2'
+import 'dotenv/config'
+import mysql from 'mysql2/promise'
+import { readFileSync } from 'node:fs'
 
-import dotenv from 'dotenv'
-dotenv.config()
-
-
-
-export const db = mysql.createConnection({
-    host: process.env.MYSQL_HOST,
-    user: process.env.MYSQL_USER,
-    password: process.env.MYSQL_PASSWORD,
-    database: process.env.MYSQL_DATABASE
-})
-
-db.connect((error) => {
-    if(error) {
-        console.log(error)
-    } else {
-        console.log('MySQL connected ...')
-    }
+const password = process.env.MYSQL_PASSWORD_FILE
+    ? readFileSync(process.env.MYSQL_PASSWORD_FILE, 'utf8').trim()
+    : process.env.MYSQL_PASSWORD
+if (!password) throw Error('Missing database password')
+export const db = mysql.createPool({
+    host: '127.0.0.1',
+    user: process.env.MYSQL_USER || 'scenarii_app',
+    database: process.env.MYSQL_DATABASE || 'scenarii_db',
+    password, connectionLimit: 5, charset: 'utf8mb4', timezone: 'Z'
 })

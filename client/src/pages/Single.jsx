@@ -13,22 +13,30 @@ const Single = () => {
     const navigate = useNavigate()
     const postId = location.pathname.split('/')[2]
     const { currentUser } = useContext(AuthContext)
-    const [post, setPost] = useState({})
+    const [post, setPost] = useState(null)
+    const [error,setError] = useState('')
 
     useEffect(() => {
+        let active = true
+        setError('')
+        setPost(null)
         const fetchData = async () => {
             try {
                 const res = await axios.get('/posts/' + postId)
-                setPost(res.data)
+                if (active) setPost(res.data)
             } catch (error) {
-                console.log(error)
+                if (active) setError(error.response?.status === 404 ? 'Сценарий не найден' : 'Не удалось загрузить сценарий')
             }
         }
         fetchData()
+        return () => { active = false }
     }, [postId])
 
+    if (error) return <p>{error}</p>
+    if (!post) return <p>Загрузка…</p>
     const handleDelete = async () => {
         try {
+            if (!window.confirm('Удалить этот сценарий?')) return
             await axios.delete('/posts/' + postId)
             navigate('/')
         } catch (error) {
@@ -38,12 +46,12 @@ const Single = () => {
     return (
         <div className='single'>
             <div className='content'>
-                <img src={`${process.env.REACT_APP_STATIC_URL}pictures/${post.img}`} alt='' />
+                {post.img && <img src={`/pictures/${post.img}`} alt='' />}
                 <div className='user'>
-                    {post.userImg && <img src={`${process.env.REACT_APP_STATIC_URL}avatars/${post.userImg}`} alt='' />}
+                    {post.userImg && <img src={`/avatars/${post.userImg}`} alt='' />}
                     <div className='info'>
                         <span>{post?.username}</span>
-                        <p>Posted {moment(post.date).fromNow()}</p>
+                        <p>{moment(post.date).format("DD.MM.YYYY")}</p>
                     </div>
                     {currentUser?.username === post.username && (
                         <div className='edit'>
@@ -56,11 +64,11 @@ const Single = () => {
                     )}
                 </div>
                 <h1>{post.title}</h1>
-                <p
+                <div
                     dangerouslySetInnerHTML={{
                         __html: DOMPurify.sanitize(post.desc),
                     }}
-                ></p>
+                ></div>
             </div>
             <div className='menu'>
                 <Menu cat={post.cat} postId={postId}/>

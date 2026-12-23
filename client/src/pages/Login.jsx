@@ -21,13 +21,13 @@ const Login = () => {
             await login(inputs)
             navigate('/')
         } catch (err) {
-            setError(err.response.data)
+            setError(err.response?.status===429 ? 'Повторите через 10 минут' : 'Не удалось войти. Проверьте имя и пароль.')
         }
     }
     return (
         <div className='auth'>
             <h1>Вход в аккаунт</h1>
-            <form>
+            <form onSubmit={handleSubmit}>
                 <input type='text' placeholder='username' name='username' onChange={handleChange} />
                 <input
                     type='password'
@@ -35,14 +35,9 @@ const Login = () => {
                     name='password'
                     onChange={handleChange}
                 />
-                <button onClick={handleSubmit}>Войти</button>
+                <button type='submit'>Войти</button>
                 {error && <p className='errmsg'>{error}</p>}
-                <span>
-                    У Вас нет аккаунта?{' '}
-                    <Link className='link' to='/register'>
-                        Зарегистрироваться
-                    </Link>
-                </span>
+                
                 <p>
                     <Link className='link' to='/'>
                         Главная страница

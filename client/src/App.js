@@ -1,15 +1,22 @@
 import './app.css'
 import './style.scss'
 import { createBrowserRouter, RouterProvider, Outlet } from 'react-router-dom'
+import { useContext } from 'react'
+import { Navigate } from 'react-router-dom'
+import { AuthContext } from './context/authContext'
 import Navbar from './components/Navbar'
 import Footer from './components/Footer'
-import Register from './pages/Register'
 import Login from './pages/Login'
-import Success from './pages/Success'
 import Single from './pages/Single'
 import Home from './pages/Home'
 import Write from './pages/Write'
 import AvatarChange from './pages/AvatarChange'
+
+function Editor({ children }) {
+    const { currentUser, ready } = useContext(AuthContext)
+    if (!ready) return null
+    return currentUser ? children : <Navigate to="/login" replace />
+}
 
 const Layout = () => {
     return (
@@ -36,25 +43,17 @@ const router = createBrowserRouter([
             },
             {
                 path: '/write',
-                element: <Write />,
+                element: <Editor><Write /></Editor>,
             },
         ],
-    },
-    {
-        path: '/register',
-        element: <Register />,
     },
     {
         path: '/login',
         element: <Login />,
     },
     {
-        path: '/success',
-        element: <Success />,
-    },
-    {
         path: '/avatarchange',
-        element: <AvatarChange />,
+        element: <Editor><AvatarChange /></Editor>,
     },
 ])
 

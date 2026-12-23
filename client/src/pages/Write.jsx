@@ -9,6 +9,7 @@ const Write = () => {
     const state = useLocation().state
     const navigate = useNavigate()
 
+    const [errorMsg,setErrorMsg] = useState('')
     const [value, setValue] = useState(state?.desc || '')
     const [title, setTitle] = useState(state?.title || '')
     const [file, setFile] = useState(null)
@@ -27,10 +28,11 @@ const Write = () => {
 
     const handleClick = async (e) => {
         e.preventDefault()
+        if (!title.trim() || !cat || !value || value === '<p><br></p>') {setErrorMsg('Заполните заголовок, текст и категорию.'); return}
         let imgUrl
         if (file) {
             imgUrl = await upload()
-            console.log(imgUrl)
+            if (!imgUrl) {setErrorMsg('Не удалось загрузить фото. Выберите JPEG или PNG до 5 МБ.'); return}
         } else {
             imgUrl = null
         }
@@ -51,7 +53,8 @@ const Write = () => {
                       date: moment(Date.now()).format('YYYY-MM-DD HH:mm:ss'),
                   })
         } catch (error) {
-            console.log(error)
+            setErrorMsg('Не удалось сохранить сценарий. Проверьте подключение и вход в аккаунт.')
+            return
         }
         navigate('/')
     }
@@ -70,7 +73,7 @@ const Write = () => {
             </div>
             <div className='menu'>
                 <div className='item'>
-                    <h1>Опубликовать</h1>
+                    <h1>Опубликовать</h1>{errorMsg && <p role="alert">{errorMsg}</p>}
                     {/* <span>
                         <b>Status: </b>Черновик
                     </span>

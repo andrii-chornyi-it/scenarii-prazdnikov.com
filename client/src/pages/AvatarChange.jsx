@@ -23,7 +23,7 @@ const AvatarChange = () => {
 
             return res
         } catch (error) {
-            setErrorMsg(error.response.data)
+            setErrorMsg({message:'Выберите PNG или JPEG до 5 МБ'})
         }
     }
 
@@ -31,11 +31,11 @@ const AvatarChange = () => {
         e.preventDefault()
         const avatarPicUrl = await uploadAvatar()
         if (!avatarPicUrl) return
-        console.log(avatarPicUrl)
+        
         try {
             const response = await axios.put('/update/avatar', { img: avatarPicUrl.data })
             setMsg(response.data)
-            console.log(response)
+            window.location.assign("/")
         } catch (error) {
             console.log(error)
         }
@@ -44,11 +44,11 @@ const AvatarChange = () => {
     return (
         <div className='auth'>
             <h1>Изменить аватар</h1>
-            <img
-                src={`${process.env.REACT_APP_STATIC_URL}avatars/${currentUser?.img}`}
+            {currentUser?.img && <img
+                src={`/avatars/${currentUser?.img}`}
                 alt='avatar'
                 className='avatar'
-            />
+            />}
             <form>
                 <input
                     type='file'
@@ -61,7 +61,7 @@ const AvatarChange = () => {
                 </label>
                 {msg && <p className='errmsg'>{'Аватар обновлен!'}</p>}
                 <button onClick={handleSubmit}>Изменить аватар</button>
-                {<p className='errmsg'>{errorMsg.message}</p>}
+                {<p className='errmsg'>{errorMsg?.message}</p>}
                 <p>
                     <Link className='link' to='/'>
                         Главная страница

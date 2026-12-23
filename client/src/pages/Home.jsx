@@ -4,18 +4,24 @@ import { Link, useLocation } from 'react-router-dom'
 
 const Home = () => {
     const [posts, setPosts] = useState([])
+    const [status, setStatus] = useState('Загрузка…')
     const cat = useLocation().search
 
     useEffect(() => {
+        let active = true
+        setStatus("Загрузка…")
         const fetchDate = async () => {
             try {
                 const res = await axios.get('/posts' + cat)
+                if (!active) return
                 setPosts(res.data)
+                setStatus(res.data.length ? '' : cat ? 'В этом разделе пока нет сценариев.' : 'Готовим первые сценарии праздников.')
             } catch (error) {
-                console.log(error)
+                if (active) setStatus('Не удалось загрузить сценарии. Попробуйте обновить страницу.')
             }
         }
         fetchDate()
+        return () => { active = false }
     }, [cat])
 
     const getText = (html) => {
@@ -26,12 +32,11 @@ const Home = () => {
     return (
         <div className='home'>
             <div className='posts'>
-                {posts.map((post) => {
+                {status && <p role="status" style={{padding:'4rem 1rem',textAlign:'center',color:'#008783',fontSize:'1.4rem'}}>{status}</p>}
+                {!status && posts.map((post) => {
                     return (
                         <div className='post' key={post.id}>
-                            <div className='img'>
-                                <img src={`${process.env.REACT_APP_STATIC_URL}pictures/${post.img}`} alt='' />
-                            </div>
+                            {post.img && <div className='img'><img src={`/pictures/${post.img}`} alt='' /></div>}
                             <div className='content'>
                                 <Link className='link' to={'/post/' + post.id}>
                                     <h2>{post.title}</h2>

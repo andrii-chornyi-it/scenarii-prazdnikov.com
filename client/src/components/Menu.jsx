@@ -6,6 +6,7 @@ const Menu = ({ cat, postId }) => {
     const [posts, setPosts] = useState([])
 
     useEffect(() => {
+        if (!cat) return
         const fetchData = async () => {
             try {
                 const res = await axios.get('/posts/?cat=' + cat)
@@ -24,7 +25,7 @@ const Menu = ({ cat, postId }) => {
                 if (post.id === Number(postId)) return false
                 return (
                     <div className='post' key={post.id}>
-                        <img src={`http://localhost:8801/pictures/${post.img}`} alt='' />
+                        {post.img && <img src={`/pictures/${post.img}`} alt='' />}
                         <Link className='link' to={'/post/' + post.id}>
                             <h2>{post.title}</h2>
                         </Link>
