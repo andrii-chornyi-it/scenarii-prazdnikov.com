@@ -30,7 +30,7 @@ const Menu = ({ cat, postId }) => {
                             <h2>{post.title}</h2>
                         </Link>
                         <Link className='link' to={'/post/' + post.id}>
-                            <button>Читать</button>
+                            <button>{post.publication === 'excerpt' ? 'Читать начало' : 'Читать полностью'}</button>
                         </Link>
                     </div>
                 )

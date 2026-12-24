@@ -31,6 +31,7 @@ jobs:
         working-directory: api
         run: |
           npm ci --omit=dev --ignore-scripts --no-audit
+          export REQUEST_EMAIL=editor@example.org
           export TEST_PASSWORD=$(openssl rand -hex 24)
           printf '%s' "$TEST_PASSWORD" | node owner.js
           node index.js &

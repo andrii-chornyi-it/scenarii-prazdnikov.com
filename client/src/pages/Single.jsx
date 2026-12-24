@@ -55,7 +55,7 @@ const Single = () => {
                     </div>
                     {currentUser?.username === post.username && (
                         <div className='edit'>
-                            <Link to={`/write?edit=2`} state={post}>
+                            <Link to={`/write?edit=${post.id}`} state={post}>
                                 <img src={Edit} alt='' />
                             </Link>
 
@@ -69,6 +69,19 @@ const Single = () => {
                         __html: DOMPurify.sanitize(post.desc),
                     }}
                 ></div>
+                {post.publication === 'excerpt' && (
+                    <section style={{background:'#eef9f8',padding:'1.4rem',borderRadius:'12px',overflowWrap:'anywhere'}}>
+                        <h2>Хотите получить продолжение?</h2>
+                        {post.requestEmail ? <>
+                            <p>Напишите автору. Название сценария уже добавлено в тему письма.</p>
+                            <a style={{display:'inline-block',background:'#006861',color:'white',padding:'12px 18px',borderRadius:'6px'}}
+                                href={'mailto:' + post.requestEmail + '?subject=' + encodeURIComponent('Продолжение сценария «' + post.title.replace(/[\r\n]/g,' ') + '»') + '&body=' + encodeURIComponent('Здравствуйте! Пришлите, пожалуйста, продолжение сценария.\n' + window.location.origin + '/post/' + post.id)}>
+                                Запросить продолжение
+                            </a>
+                            <p>Или напишите на {post.requestEmail}</p>
+                        </> : <p>Запрос продолжения временно недоступен.</p>}
+                    </section>
+                )}
             </div>
             <div className='menu'>
                 <Menu cat={post.cat} postId={postId}/>

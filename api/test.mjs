@@ -19,11 +19,24 @@ await request('POST','/auth/register',401,{})
 const login = await request('POST','/auth/login',200,{username:'editor',password:process.env.TEST_PASSWORD})
 cookie = login.headers.get('set-cookie').split(';')[0]
 assert.equal((await (await request('GET','/auth/session',200)).json()).username,'editor')
-const post = {title:'Новый год 🎄',desc:'<p>Зимняя сказка</p>',cat:'newyearholid'}
+const post = {publication:'full',title:'Новый год 🎄',desc:'<p>Зимняя сказка</p>',cat:'newyearholid'}
 const {id} = await (await request('POST','/posts',201,post)).json()
 assert.equal((await (await request('GET','/posts/'+id,200)).json()).title,post.title)
 assert.equal((await (await request('GET','/posts?cat=newyearholid',200)).json()).length,1)
 await request('PUT','/posts/'+id,204,{...post,title:'Сказка'})
+assert.equal((await (await request('GET','/posts/'+id,200)).json()).requestEmail,undefined)
+await request('PUT','/posts/'+id,400,{...post,publication:'unknown'})
+await request('PUT','/posts/'+id,204,{...post,publication:'excerpt',desc:'Начало',privateText:'NEVER_PUBLIC'})
+const ownerCookie = cookie
+cookie = ''
+const excerpt = await (await request('GET','/posts/'+id,200)).json()
+assert.equal(excerpt.publication,'excerpt')
+assert.equal(excerpt.requestEmail,'editor@example.org')
+assert.equal(excerpt.desc,'Начало')
+assert.ok(!JSON.stringify(excerpt).includes('NEVER_PUBLIC'))
+assert.ok(!(await (await request('GET','/posts',200)).text()).includes('NEVER_PUBLIC'))
+await request('PUT','/posts/'+id,401,post)
+cookie = ownerCookie
 const file = new FormData()
 file.append('picture',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')],{type:'image/png'}),'one.png')
 const img = await (await request('POST','/upload',201,file)).json()

@@ -41,9 +41,9 @@ const Home = () => {
                                 <Link className='link' to={'/post/' + post.id}>
                                     <h2>{post.title}</h2>
                                 </Link>
-                                <p className='contentDesc'>{getText(post.desc)}</p>
+                                <p className='contentDesc'>{getText(post.desc).slice(0,240)}{getText(post.desc).length > 240 ? '…' : ''}</p>
                                 <Link className='link' to={'/post/' + post.id}>
-                                    <button>Читать</button>
+                                    <button>{post.publication === 'excerpt' ? 'Читать начало' : 'Читать полностью'}</button>
                                 </Link>
                             </div>
                         </div>

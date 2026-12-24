@@ -1,6 +1,5 @@
 import axios from 'axios'
-import moment from 'moment'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import ReactQuill from 'react-quill'
 import 'react-quill/dist/quill.snow.css'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -14,6 +13,12 @@ const Write = () => {
     const [title, setTitle] = useState(state?.title || '')
     const [file, setFile] = useState(null)
     const [cat, setCat] = useState(state?.cat || '')
+
+    const [publication,setPublication] = useState(state?.publication || 'full')
+    const [canRequest,setCanRequest] = useState(false)
+    useEffect(() => {
+        axios.get('/publication').then(r=>setCanRequest(r.data.canRequest)).catch(()=>setCanRequest(false))
+    }, [])
 
     const upload = async () => {
         try {
@@ -29,6 +34,7 @@ const Write = () => {
     const handleClick = async (e) => {
         e.preventDefault()
         if (!title.trim() || !cat || !value || value === '<p><br></p>') {setErrorMsg('Заполните заголовок, текст и категорию.'); return}
+        if (publication === 'excerpt' && (!canRequest || !window.confirm('Весь текст в редакторе будет виден читателям. Вы оставили только начало сценария?'))) return
         let imgUrl
         if (file) {
             imgUrl = await upload()
@@ -38,20 +44,9 @@ const Write = () => {
         }
 
         try {
-            state
-                ? await axios.put('/posts/' + state.id, {
-                      title,
-                      desc: value,
-                      img: file ? imgUrl : '',
-                      cat,
-                  })
-                : await axios.post('/posts/', {
-                      title,
-                      desc: value,
-                      img: file ? imgUrl : '',
-                      cat,
-                      date: moment(Date.now()).format('YYYY-MM-DD HH:mm:ss'),
-                  })
+            const data = {title,desc:value,img:imgUrl || '',cat,publication}
+            if (state) await axios.put('/posts/' + state.id,data)
+            else await axios.post('/posts/',data)
         } catch (error) {
             setErrorMsg('Не удалось сохранить сценарий. Проверьте подключение и вход в аккаунт.')
             return
@@ -74,12 +69,14 @@ const Write = () => {
             <div className='menu'>
                 <div className='item'>
                     <h1>Опубликовать</h1>{errorMsg && <p role="alert">{errorMsg}</p>}
-                    {/* <span>
-                        <b>Status: </b>Черновик
-                    </span>
-                    <span>
-                        <b>Visibility: </b> Public
-                    </span> */}
+                    <label>Что увидит читатель?
+                        <select style={{display:'block',width:'100%',padding:'8px',marginTop:'6px'}} value={publication} onChange={e=>setPublication(e.target.value)}>
+                            <option value="full">Сценарий целиком</option>
+                            <option value="excerpt" disabled={!canRequest}>Начало и запрос по почте</option>
+                        </select>
+                    </label>
+                    {!canRequest && <small>Для публикации отрывков укажите почту на сервере.</small>}
+                    {publication === 'excerpt' && <strong>Вставьте только начало. Всё содержимое редактора станет общедоступным.</strong>}
                     <input
                         type='file'
                         id='file'
