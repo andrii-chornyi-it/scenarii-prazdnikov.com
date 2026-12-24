@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import express from 'express'
 import cookieParser from 'cookie-parser'
 import bcrypt from 'bcryptjs'
@@ -37,7 +38,7 @@ app.set('trust proxy','loopback')
 app.use(cookieParser())
 app.use((req,res,next) => {
     res.set('X-Content-Type-Options','nosniff')
-    if (req.path.startsWith('/api/')) res.set('Cache-Control','no-store')
+    if (req.path.startsWith('/api/')) res.set('Cache-Control','no-store').set('X-Robots-Tag','noindex')
     if (!['GET','HEAD'].includes(req.method)) {
         if (!origins.has(req.headers.origin)) return res.sendStatus(403)
         if (req.path !== '/api/auth/login' && !active(req)) return res.sendStatus(401)
@@ -45,6 +46,36 @@ app.use((req,res,next) => {
     next()
 })
 app.use(express.json({limit:'1mb'}))
+const site = 'https://scenarii-prazdnikov.com'
+const htmlEscape = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const shell = readFileSync(new URL('../web/index.html',import.meta.url),'utf8')
+app.get('/robots.txt',(req,res)=>res.type('text').send('User-agent: *\nAllow: /\nSitemap: '+site+'/sitemap.xml\n'))
+app.get('/sitemap.xml',run(async(req,res)=>{
+    const [rows]=await db.query('SELECT id FROM posts ORDER BY id')
+    const paths=['/',...rows.map(row=>'/post/'+row.id)]
+    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+site+p+'</loc></url>').join('\n')+'</urlset>')
+}))
+app.get(['/','/post/:id'],run(async(req,res)=>{
+    res.set('Cache-Control','no-cache')
+    let canonical=site+'/', title='Сценарии праздников', body=''
+    if (req.params.id) {
+        if (!validId(req.params.id)) return missing(res)
+        const [rows]=await db.execute('SELECT title,`desc` FROM posts WHERE id=?',[req.params.id])
+        if (!rows.length) return missing(res)
+        canonical+='post/'+req.params.id
+        title=rows[0].title+' | '+title
+        const plain=rows[0].desc.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
+        body='<article><h1>'+htmlEscape(rows[0].title)+'</h1><p>'+htmlEscape(plain)+'</p></article>'
+    } else {
+        const [rows]=await db.query('SELECT id,title FROM posts ORDER BY date DESC,id DESC LIMIT 50')
+        body='<h1>Сценарии праздников</h1>'+rows.map(r=>'<p><a href="/post/'+r.id+'">'+htmlEscape(r.title)+'</a></p>').join('')
+        if (req.query.cat) res.set('X-Robots-Tag','noindex, follow')
+    }
+    const page=shell.replace(/<meta name="robots"[^>]*>/i,'')
+        .replace('<div id="root"></div>',()=>'<div id="root">'+body+'</div>')
+        .replace(/<title>[^<]*<\/title>/,()=>'<title>'+htmlEscape(title)+'</title><link rel="canonical" href="'+canonical+'">')
+    res.type('html').send(page)
+}))
 app.get('/api/health', run(async (req,res) => {
     await db.query('SELECT p.id,p.publication,u.username FROM posts p JOIN users u ON p.uid=u.id LIMIT 0')
     res.json({ok:true})
