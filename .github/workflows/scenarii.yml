@@ -42,6 +42,42 @@ jobs:
         working-directory: client
         run: |
           npm ci --legacy-peer-deps --ignore-scripts --no-audit
-          CI=false GENERATE_SOURCEMAP=false npm run build
+          PUBLIC_URL=/ CI=false GENERATE_SOURCEMAP=false npm run build
           test -s build/index.html
-          ! grep -rF 'localhost:8801' build/static/js
+          if grep -rqF 'localhost:8801' build/static/js; then exit 1; fi
+          grep -q 'src="/static/' build/index.html
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web
+          path: client/build/
+          if-no-files-found: error
+  package:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: web
+          path: bundle/web
+      - name: Save tested release without server credentials
+        run: |
+          set -eu
+          mkdir -p bundle/api
+          cp api/{index.js,db.js,owner.js,package.json,package-lock.json} bundle/api/
+          cp deploy/schema.sql bundle/
+          echo "$GITHUB_SHA" >bundle/SOURCE
+          git config user.name github-actions
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add -f bundle
+          tree=$(git write-tree --prefix=bundle/)
+          ref=refs/heads/scenarii-build
+          parent=()
+          if git ls-remote --exit-code origin "$ref" >/dev/null; then
+            git fetch --depth=1 origin "$ref"
+            parent=(-p FETCH_HEAD)
+          fi
+          sha=$(git commit-tree "$tree" "${parent[@]}" -m "Build $GITHUB_SHA")
+          git push origin "$sha:$ref"
