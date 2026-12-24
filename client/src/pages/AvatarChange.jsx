@@ -23,7 +23,7 @@ const AvatarChange = () => {
 
             return res
         } catch (error) {
-            setErrorMsg({message:'Выберите PNG или JPEG до 5 МБ'})
+            setErrorMsg({message:'Проверьте вход и выберите PNG или JPEG до 50 МБ и 100 Мп'})
         }
     }
 
