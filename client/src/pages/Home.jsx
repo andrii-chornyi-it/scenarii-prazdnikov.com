@@ -26,7 +26,8 @@ const Home = () => {
 
     const getText = (html) => {
         const doc = new DOMParser().parseFromString(html, 'text/html')
-        return doc.body.textContent
+        doc.body.querySelectorAll('p,br,li,h1,h2,h3,div').forEach(el=>el.after(' '))
+        return doc.body.textContent.replace(/\s+/g,' ').trim()
     }
 
     return (

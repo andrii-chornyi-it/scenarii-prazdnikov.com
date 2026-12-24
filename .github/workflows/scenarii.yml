@@ -36,6 +36,8 @@ jobs:
           export REQUEST_EMAIL=editor@example.org
           export TEST_PASSWORD=$(openssl rand -hex 24)
           printf '%s' "$TEST_PASSWORD" | node owner.js
+          mkdir -p ../web
+          cp ../client/public/index.html ../web/index.html
           node index.js &
           pid=$!
           trap 'kill "$pid" || true' EXIT
