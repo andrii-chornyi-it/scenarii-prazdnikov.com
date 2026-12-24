@@ -20,6 +20,7 @@ const Write = () => {
         axios.get('/publication').then(r=>setCanRequest(r.data.canRequest)).catch(()=>setCanRequest(false))
     }, [])
 
+    const [busy,setBusy] = useState(false)
     const upload = async () => {
         try {
             const formData = new FormData()
@@ -27,7 +28,13 @@ const Write = () => {
             const res = await axios.post('/upload', formData)
             return res.data
         } catch (error) {
-            console.log(error)
+            const messages = {
+                401:'Войдите заново в другой вкладке и повторите загрузку.',
+                413:'Слишком большой файл. Максимум 50 МБ.',
+                422:'Нужен JPEG или PNG до 100 мегапикселей. Проверьте файл.',
+                429:'Уже обрабатывается фото. Попробуйте через минуту.'
+            }
+            setErrorMsg(messages[error.response?.status] || 'Не удалось обработать фото. Повторите попытку.')
         }
     }
 
@@ -35,22 +42,20 @@ const Write = () => {
         e.preventDefault()
         if (!title.trim() || !cat || !value || value === '<p><br></p>') {setErrorMsg('Заполните заголовок, текст и категорию.'); return}
         if (publication === 'excerpt' && (!canRequest || !window.confirm('Весь текст в редакторе будет виден читателям. Вы оставили только начало сценария?'))) return
-        let imgUrl
-        if (file) {
-            imgUrl = await upload()
-            if (!imgUrl) {setErrorMsg('Не удалось загрузить фото. Выберите JPEG или PNG до 5 МБ.'); return}
-        } else {
-            imgUrl = null
-        }
-
+        if (busy) return
+        if (file && file.size > 50*1024*1024) return setErrorMsg('Размер фотографии превышает 50 МБ.')
+        setErrorMsg('')
+        setBusy(true)
         try {
+            const imgUrl = file ? await upload() : null
+            if (file && !imgUrl) return
             const data = {title,desc:value,img:imgUrl || '',cat,publication}
             if (state) await axios.put('/posts/' + state.id,data)
             else await axios.post('/posts/',data)
         } catch (error) {
             setErrorMsg('Не удалось сохранить сценарий. Проверьте подключение и вход в аккаунт.')
             return
-        }
+        } finally { setBusy(false) }
         navigate('/')
     }
     return (
@@ -80,15 +85,15 @@ const Write = () => {
                     <input
                         type='file'
                         id='file'
-                        accept='image/*'
+                        accept='image/jpeg,image/png'
                         onChange={(e) => setFile(e.target.files[0])}
                     />
                     <label htmlFor='file' className='file'>
-                        Загрузить изображение
+                        JPEG или PNG до 50 МБ · до 100 Мп
                     </label>
                     <div className='buttons'>
                         {/* <button>Сохранить как черновик</button> */}
-                        <button onClick={handleClick}>Опубликовать</button>
+                        <button disabled={busy} onClick={handleClick}>{busy ? 'Сохраняем…' : 'Опубликовать'}</button>
                     </div>
                 </div>
                 <div className='item'>

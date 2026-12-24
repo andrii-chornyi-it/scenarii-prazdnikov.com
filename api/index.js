@@ -2,7 +2,10 @@ import express from 'express'
 import cookieParser from 'cookie-parser'
 import bcrypt from 'bcryptjs'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
+import { mkdir, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import fileUpload from 'express-fileupload'
 import { db } from './db.js'
@@ -22,7 +25,7 @@ const active = req => (sessions.get(req.cookies[cookie]) || 0) > Date.now()
 const bad = res => res.status(400).json('Проверьте данные')
 const missing = res => res.status(404).json('Сценарий не найден')
 const validId = id => /^[1-9][0-9]{0,9}$/.test(id)
-const imageName = s => typeof s === 'string' && /^[a-f0-9-]{36}\.(jpg|png)$/.test(s)
+const imageName = s => typeof s === 'string' && /^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(s)
 const attempts = new Map()
 setInterval(() => {
     for (const [k,v] of sessions) if (v <= Date.now()) sessions.delete(k)
@@ -105,18 +108,31 @@ app.delete('/api/posts/:id',run(async(req,res)=>{
     const [r] = await db.execute('DELETE FROM posts WHERE id=? AND uid=1',[req.params.id])
     return r.affectedRows ? res.sendStatus(204) : missing(res)
 }))
+let processing = false
 for (const [endpoint,field,folder] of [['upload','picture','pictures'],['avatar','avatar','avatars']]) {
     app.use('/'+folder,express.static(path.join(media,folder),{index:false,redirect:false}))
-    app.post('/api/'+endpoint,fileUpload({limits:{fileSize:5*1024*1024,files:1},abortOnLimit:true}),run(async(req,res)=>{
+    app.post('/api/'+endpoint,fileUpload({limits:{fileSize:50*1024*1024+1,files:1,fields:1},abortOnLimit:true}),run(async(req,res)=>{
         const bytes = req.files?.[field]?.data
         if (!Buffer.isBuffer(bytes)) return bad(res)
-        const sig = bytes.subarray(0,8).toString('hex')
-        const ext = sig.startsWith('ffd8ff')?'jpg':sig==='89504e470d0a1a0a'?'png':null
-        if (!ext) return bad(res)
-        const name = randomUUID()+'.'+ext
-        await mkdir(path.join(media,folder),{recursive:true})
-        await writeFile(path.join(media,folder,name),bytes,{flag:'wx'})
-        res.status(201).json(name)
+        if (processing) return res.sendStatus(429)
+        processing=true
+        const id=randomUUID()
+        const archive=path.join(media,'originals')
+        const src=path.join(archive,id+'.part')
+        const name=id+'.webp'
+        try {
+            await mkdir(archive,{recursive:true,mode:0o700})
+            await mkdir(path.join(media,folder),{recursive:true})
+            await writeFile(src,bytes,{flag:'wx',mode:0o600})
+            await promisify(execFile)('/usr/bin/python3',[fileURLToPath(new URL('./photo.py',import.meta.url)),src,path.join(media,folder,name),folder==='pictures'?'1920':'512'],{timeout:60000})
+            return res.status(201).json(name)
+        } catch(e) {
+            if (e.code===2) return res.sendStatus(422)
+            throw e
+        } finally {
+            processing=false
+            await rm(src,{force:true})
+        }
     }))
 }
 app.put('/api/update/avatar',run(async(req,res)=>{
