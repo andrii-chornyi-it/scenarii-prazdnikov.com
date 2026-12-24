@@ -12,6 +12,8 @@ const media = path.resolve(process.env.MEDIA_DIR || '/srv/media/scenarii')
 const categories = new Set(['childholid','newyearholid','profholid','sportholid','publholid'])
 const origins = new Set(['https://scenarii-prazdnikov.com','https://www.scenarii-prazdnikov.com'])
 const run = fn => (req,res,next) => Promise.resolve(fn(req,res)).catch(next)
+const email = (process.env.REQUEST_EMAIL || '').trim()
+const requestEmail = /^[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]{2,}$/i.test(email) ? email : null
 const sessions = new Map()
 const cookie = '__Host-editor'
 const ttl = 8 * 3600000
@@ -41,7 +43,7 @@ app.use((req,res,next) => {
 })
 app.use(express.json({limit:'1mb'}))
 app.get('/api/health', run(async (req,res) => {
-    await db.query('SELECT p.id,u.username FROM posts p JOIN users u ON p.uid=u.id LIMIT 0')
+    await db.query('SELECT p.id,p.publication,u.username FROM posts p JOIN users u ON p.uid=u.id LIMIT 0')
     res.json({ok:true})
 }))
 app.get('/api/auth/session',run(async (req,res)=>{
@@ -69,26 +71,31 @@ app.post('/api/auth/logout',(req,res)=>{
     sessions.delete(req.cookies[cookie])
     res.clearCookie(cookie,options).sendStatus(204)
 })
+app.get('/api/publication', (req,res)=>res.json({canRequest:Boolean(requestEmail)}))
 app.get('/api/posts',run(async(req,res)=>{
     const {cat} = req.query
     if (cat && !categories.has(cat)) return bad(res)
-    const [rows] = await db.execute('SELECT * FROM posts'+(cat?' WHERE cat=?':'')+' ORDER BY date DESC,id DESC',cat?[cat]:[])
+    const [rows] = await db.execute('SELECT id,title,`desc`,img,cat,date,publication FROM posts'+(cat?' WHERE cat=?':'')+' ORDER BY date DESC,id DESC',cat?[cat]:[])
     res.json(rows)
 }))
 app.get('/api/posts/:id',run(async(req,res)=>{
     if (!validId(req.params.id)) return missing(res)
-    const [rows] = await db.execute('SELECT p.*,u.username,u.img AS userImg FROM posts p JOIN users u ON p.uid=u.id WHERE p.id=?',[req.params.id])
-    return rows.length ? res.json(rows[0]) : missing(res)
+    const [rows] = await db.execute('SELECT p.id,p.title,p.`desc`,p.img,p.cat,p.date,p.publication,u.username,u.img AS userImg FROM posts p JOIN users u ON p.uid=u.id WHERE p.id=?',[req.params.id])
+    if (!rows.length) return missing(res)
+    const post = rows[0]
+    if (post.publication === 'excerpt') post.requestEmail = requestEmail
+    return res.json(post)
 }))
 const save = run(async(req,res)=>{
-    const {title,desc,cat,img} = req.body || {}
+    const {title,desc,cat,img,publication} = req.body || {}
+    if (!['full','excerpt'].includes(publication) || (publication==='excerpt' && !requestEmail)) return bad(res)
     if (typeof title!=='string' || !title.trim() || title.length>255 || typeof desc!=='string' || !desc.trim() || !categories.has(cat) || (img && !imageName(img))) return bad(res)
     if (req.method==='POST') {
-        const [r] = await db.execute('INSERT INTO posts(title,`desc`,cat,img,uid) VALUES (?,?,?,?,1)',[title.trim(),desc,cat,img||null])
+        const [r] = await db.execute('INSERT INTO posts(title,`desc`,cat,img,publication,uid) VALUES (?,?,?,?,?,1)',[title.trim(),desc,cat,img||null,publication])
         return res.status(201).json({id:r.insertId})
     }
     if (!validId(req.params.id)) return missing(res)
-    const [r] = await db.execute('UPDATE posts SET title=?,`desc`=?,cat=?,img=COALESCE(?,img) WHERE id=? AND uid=1',[title.trim(),desc,cat,img||null,req.params.id])
+    const [r] = await db.execute('UPDATE posts SET title=?,`desc`=?,cat=?,img=COALESCE(?,img),publication=? WHERE id=? AND uid=1',[title.trim(),desc,cat,img||null,publication,req.params.id])
     return r.affectedRows ? res.sendStatus(204) : missing(res)
 })
 app.post('/api/posts',save)
