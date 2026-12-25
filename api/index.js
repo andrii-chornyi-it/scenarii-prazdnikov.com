@@ -15,7 +15,7 @@ const app = express()
 const media = path.resolve(process.env.MEDIA_DIR || '/srv/media/scenarii')
 const categories = new Set(['childholid','newyearholid','profholid','sportholid','publholid'])
 const origins = new Set(['https://scenarii-prazdnikov.com','https://www.scenarii-prazdnikov.com'])
-const run = fn => (req,res,next) => Promise.resolve(fn(req,res)).catch(next)
+const run = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next)
 const email = (process.env.REQUEST_EMAIL || '').trim()
 const requestEmail = /^[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]{2,}$/i.test(email) ? email : null
 const sessions = new Map()
