@@ -46,7 +46,8 @@ const Single = () => {
     return (
         <div className='single'>
             <div className='content'>
-                {post.img && <img src={`/pictures/${post.img}`} alt='' />}
+                {post.img && <img src={post.photo?.src||`/pictures/${post.img}`} srcSet={post.photo?.full?`/pictures/${post.img} 1x`:undefined} alt={post.photo?.alt||post.title} />}
+                {post.photo?.credit&&<small>{post.photo.credit}</small>}
                 <div className='user'>
                     {post.userImg && <img src={`/avatars/${post.userImg}`} alt='' />}
                     <div className='info'>
