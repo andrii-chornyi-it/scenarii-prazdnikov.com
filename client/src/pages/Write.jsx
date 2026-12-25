@@ -22,7 +22,7 @@ const Write = () => {
 
     const [busy,setBusy] = useState(false)
     const [meta,setMeta]=useState(null)
-    const fill=(m,name='')=>setMeta({...m,license:m.license||(m.agency||/shutterstock/i.test(name)?'Standard':'Own'),
+    const fill=(m,name='')=>setMeta({...m,licensed:m.licensed||m.embedded.licensed||'',license:m.license||m.embedded.verifiedLicense||(m.agency||/shutterstock/i.test(name)?'Standard':'Own'),
         artist:m.artist||m.embedded.artist||'',stock:m.embedded.conflict?'':m.stock||name.match(/shutterstock[_-]?([0-9]+)/i)?.[1]||''})
     useEffect(()=>{
         if(!state?.img)return
