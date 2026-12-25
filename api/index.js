@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { mkdir, writeFile, rm } from 'node:fs/promises'
+import { readFile, mkdir, writeFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import fileUpload from 'express-fileupload'
 import { db } from './db.js'
@@ -15,7 +15,7 @@ const app = express()
 const media = path.resolve(process.env.MEDIA_DIR || '/srv/media/scenarii')
 const categories = new Set(['childholid','newyearholid','profholid','sportholid','publholid'])
 const origins = new Set(['https://scenarii-prazdnikov.com','https://www.scenarii-prazdnikov.com'])
-const run = fn => (req,res,next) => Promise.resolve(fn(req,res)).catch(next)
+const run = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next)
 const email = (process.env.REQUEST_EMAIL || '').trim()
 const requestEmail = /^[a-z0-9._+-]+@[a-z0-9.-]+[.][a-z]{2,}$/i.test(email) ? email : null
 const sessions = new Map()
@@ -49,23 +49,47 @@ app.use(express.json({limit:'1mb'}))
 const site = 'https://scenarii-prazdnikov.com'
 const htmlEscape = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const shell = readFileSync(new URL('../web/index.html',import.meta.url),'utf8')
+async function rights(img,privateView=false){
+    if(!imageName(img))return null
+    try{
+        const data=JSON.parse(await readFile(path.join(media,'originals',img.split('.')[0]+'.json'),'utf8'))
+        if(privateView)return data
+        const {artist,stock,alt,agency,full,embedded}=data
+        const src='/pictures/'+(full?img.replace('.webp','-full.webp'):img)
+        const credit=[artist,agency].filter(Boolean).join(' / ')
+        return {alt,src,credit,schema:{'@context':'https://schema.org','@type':'ImageObject',contentUrl:site+src,
+          creator:artist?{'@type':'Person',name:artist}:undefined,identifier:stock||undefined,creditText:credit||undefined,
+          copyrightNotice:embedded.copyright||undefined,acquireLicensePage:embedded.source||undefined,license:embedded.terms||undefined}}
+    }catch(e){if(e.code==='ENOENT')return null;throw e}
+}
+app.get('/api/rights/:img',run(async(req,res)=>{
+    if(!active(req))return res.sendStatus(401)
+    const m=await rights(req.params.img,true)
+    return m?res.json(m):missing(res)
+}))
 app.get('/robots.txt',(req,res)=>res.type('text').send('User-agent: *\nAllow: /\nSitemap: '+site+'/sitemap.xml\n'))
 app.get('/sitemap.xml',run(async(req,res)=>{
-    const [rows]=await db.query('SELECT id FROM posts ORDER BY id')
-    const paths=['/',...rows.map(row=>'/post/'+row.id)]
-    res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+site+p+'</loc></url>').join('\n')+'</urlset>')
+    const [rows]=await db.query('SELECT id,img FROM posts ORDER BY id')
+    const links=['<url><loc>'+site+'/</loc></url>']
+    for(const row of rows){
+        const m=await rights(row.img)
+        links.push('<url><loc>'+site+'/post/'+row.id+'</loc>'+(m?'<image:image><image:loc>'+site+m.src+'</image:loc></image:image>':'')+'</url>')
+    }
+    res.type('application/xml').send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'+links.join('')+'</urlset>')
 }))
 app.get(['/','/post/:id'],run(async(req,res)=>{
     res.set('Cache-Control','no-cache')
     let canonical=site+'/', title='Сценарии праздников', body=''
     if (req.params.id) {
         if (!validId(req.params.id)) return missing(res)
-        const [rows]=await db.execute('SELECT title,`desc` FROM posts WHERE id=?',[req.params.id])
+        const [rows]=await db.execute('SELECT title,img,`desc` FROM posts WHERE id=?',[req.params.id])
         if (!rows.length) return missing(res)
         canonical+='post/'+req.params.id
         title=rows[0].title+' | '+title
         const plain=rows[0].desc.replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim()
-        body='<article><h1>'+htmlEscape(rows[0].title)+'</h1><p>'+htmlEscape(plain)+'</p></article>'
+        const m=await rights(rows[0].img)
+        const figure=m?'<figure><img src="'+m.src+'" alt="'+htmlEscape(m.alt||rows[0].title)+'"><figcaption>'+htmlEscape(m.credit)+'</figcaption></figure><script type="application/ld+json">'+JSON.stringify(m.schema).replaceAll('<','\\u003c')+'</script>':''
+        body='<article><h1>'+htmlEscape(rows[0].title)+'</h1>'+figure+'<p>'+htmlEscape(plain)+'</p></article>'
     } else {
         const [rows]=await db.query('SELECT id,title FROM posts ORDER BY date DESC,id DESC LIMIT 50')
         body='<h1>Сценарии праздников</h1>'+rows.map(r=>'<p><a href="/post/'+r.id+'">'+htmlEscape(r.title)+'</a></p>').join('')
@@ -118,12 +142,26 @@ app.get('/api/posts/:id',run(async(req,res)=>{
     if (!rows.length) return missing(res)
     const post = rows[0]
     if (post.publication === 'excerpt') post.requestEmail = requestEmail
+    post.photo=await rights(post.img)
     return res.json(post)
 }))
 const save = run(async(req,res)=>{
     const {title,desc,cat,img,publication} = req.body || {}
     if (!['full','excerpt'].includes(publication) || (publication==='excerpt' && !requestEmail)) return bad(res)
     if (typeof title!=='string' || !title.trim() || title.length>255 || typeof desc!=='string' || !desc.trim() || !categories.has(cat) || (img && !imageName(img))) return bad(res)
+    if(req.body.rights){
+        if(!imageName(img))return bad(res)
+        const data=await rights(img,true)
+        if(!data)return bad(res)
+        const {artist='',alt='',stock='',licensed='',license=''}=req.body.rights
+        if(![artist,alt,stock,licensed,license].every(x=>typeof x==='string')||artist.length>140||!alt.trim()||alt.length>300||
+           !/^[0-9]{0,20}$/.test(stock)||!['Own','Standard','Enhanced'].includes(license)||
+           (licensed&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(licensed))||
+           (license!=='Own'&&(!artist.trim()||!stock))||(data.embedded.agency&&license==='Own')||
+           (data.embedded.stock&&data.embedded.stock!==stock))return bad(res)
+        const fields={artist:artist.trim(),alt:alt.trim(),stock,licensed,license,agency:license==='Own'?'':'Shutterstock'}
+        await promisify(execFile)('/usr/bin/python3',[fileURLToPath(new URL('./rights.py',import.meta.url)),media,img,JSON.stringify(fields)],{timeout:25000})
+    }
     if (req.method==='POST') {
         const [r] = await db.execute('INSERT INTO posts(title,`desc`,cat,img,publication,uid) VALUES (?,?,?,?,?,1)',[title.trim(),desc,cat,img||null,publication])
         return res.status(201).json({id:r.insertId})
@@ -140,6 +178,15 @@ app.delete('/api/posts/:id',run(async(req,res)=>{
     return r.affectedRows ? res.sendStatus(204) : missing(res)
 }))
 let processing = false
+app.get('/pictures/:file',run(async(req,res,next)=>{
+    const match=/^([0-9a-f-]{36})-full[.]webp$/.exec(req.params.file)
+    if(match){
+        const [items]=await db.execute('SELECT id FROM posts WHERE img=? LIMIT 1',[match[1]+'.webp'])
+        if(!items.length)return missing(res)
+        res.set('Cache-Control','private, no-store')
+    }
+    next()
+}))
 for (const [endpoint,field,folder] of [['upload','picture','pictures'],['avatar','avatar','avatars']]) {
     app.use('/'+folder,express.static(path.join(media,folder),{index:false,redirect:false}))
     app.post('/api/'+endpoint,fileUpload({limits:{fileSize:50*1024*1024+1,files:1,fields:1},abortOnLimit:true}),run(async(req,res)=>{
@@ -155,8 +202,8 @@ for (const [endpoint,field,folder] of [['upload','picture','pictures'],['avatar'
             await mkdir(archive,{recursive:true,mode:0o700})
             await mkdir(path.join(media,folder),{recursive:true})
             await writeFile(src,bytes,{flag:'wx',mode:0o600})
-            await promisify(execFile)('/usr/bin/python3',[fileURLToPath(new URL('./photo.py',import.meta.url)),src,path.join(media,folder,name),folder==='pictures'?'1920':'512'],{timeout:60000})
-            return res.status(201).json(name)
+            await promisify(execFile)('/usr/bin/python3',[fileURLToPath(new URL('./photo.py',import.meta.url)),src,path.join(media,folder,name),folder==='pictures'?'1920':'512'],{timeout:110000})
+            return res.status(201).json(req.query.details==='1'&&folder==='pictures'?{name,rights:await rights(name,true)}:name)
         } catch(e) {
             if (e.code===2) return res.sendStatus(422)
             throw e

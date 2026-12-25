@@ -22,7 +22,11 @@ def process(src, dst, limit):
         out.save(temp,'WEBP',quality=84,method=4)
         src.replace(private)
         temp.replace(dst)
+        if limit==1920:
+            from rights import prepare
+            prepare(private,dst)
     except Exception:
+        dst.unlink(missing_ok=True)
         private.unlink(missing_ok=True)
         raise
     finally:
