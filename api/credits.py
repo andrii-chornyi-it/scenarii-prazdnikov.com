@@ -49,7 +49,13 @@ def extract(src):
         ids=[s for s in [ip(184),x('title'),match[1] if match else ''] if isstock and re.fullmatch('[0-9]{1,20}',s)]
         keywords=tags.get((2,25)) or vals('subject')
         if not isinstance(keywords,list):keywords=[keywords]
-        return dict(artist=artist[:140],stock=ids[0] if len(set(ids))==1 else '',conflict=len(set(ids))>1,
+        stock=ids[0] if len(set(ids))==1 else ''
+        license_info={}
+        if stock:
+            try:
+                license_info=json.loads(Path(__file__).with_name('licenses.json').read_text()).get(stock,{})
+            except (OSError,ValueError):pass
+        return dict(verifiedLicense=license_info.get('license',''),licensed=license_info.get('licensed',''),artist=artist[:140],stock=ids[0] if len(set(ids))==1 else '',conflict=len(set(ids))>1,
             agency='Shutterstock' if isstock else '',copyright=rights,
             description=(x('description') or ip(120,1600) or ip(105) or clean(ex.get(270)))[:1600],
             keywords=[w.strip()[:90] for k in keywords[:80] for w in clean(k,1800).split(',') if w.strip()][:80],
